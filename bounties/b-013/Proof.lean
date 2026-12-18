@@ -34,9 +34,7 @@ theorem writeU64_frame_inside_quota (s : SvmState) (base off value : UInt64)
   have writeFits : (base + off).toNat + 8 ≤ 2 ^ 64 := by rw [addrEq]; omega
   have outsideField : ¬ inSpan (base + off) 8 addr := by
     intro inside
-    unfold inSpan at inside outside
-    rw [addrEq] at inside
-    omega
+    exact outside (inSpan_sub_offset offNoWrap (by simpa using fieldFits) inside)
   exact (mem_writeU64_outside_span s (base + off) addr value writeFits outsideField).symm
 
 /-- A public-key copy wholly contained in quota data preserves all bytes outside it. -/
@@ -51,9 +49,7 @@ theorem writePubkey_frame_inside_quota (s : SvmState) (base off : UInt64) (key :
   have writeFits : (base + off).toNat + 32 ≤ 2 ^ 64 := by rw [addrEq]; omega
   have outsideField : ¬ inSpan (base + off) 32 addr := by
     intro inside
-    unfold inSpan at inside outside
-    rw [addrEq] at inside
-    omega
+    exact outside (inSpan_sub_offset offNoWrap (by simpa using fieldFits) inside)
   exact (mem_writePubkey_outside_span s (base + off) addr key writeFits outsideField).symm
 
 end Foundra.SpendQuota.B013Proof
