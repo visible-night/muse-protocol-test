@@ -1,0 +1,49 @@
+name: Lean bounty b-013 validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/lean-b013.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout pinned bounty source
+        uses: actions/checkout@v4
+        with:
+          repository: Foundra-Labs/spend_quota
+          ref: c71ec1b902d789930ebfd41221297d105c2e3f6b
+          path: spend_quota
+
+      - name: Set up Lean 4.36.0
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: spend_quota
+
+      - name: Verify pinned source and toolchain
+        working-directory: spend_quota
+        run: |
+          test "$(git rev-parse HEAD)" = "c71ec1b902d789930ebfd41221297d105c2e3f6b"
+          test "$(cat lean-toolchain)" = "leanprover/lean4:v4.36.0"
+          lean --version
+          lake --version
+
+      - name: Build pinned bounty repository
+        working-directory: spend_quota
+        run: lake build
+
+      - name: Check proof file presence
+        working-directory: spend_quota
+        run: |
+          if test -f bounties/b-013/Proof.lean; then
+            lake env lean bounties/b-013/Proof.lean
+          else
+            echo "::notice::Proof.lean is not present at the pinned upstream commit; only baseline build was validated."
+          fi
