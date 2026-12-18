@@ -217,4 +217,42 @@ theorem reserveQuota_success_writes_frame (quota authority : AccountView)
     · simp [key] at accepted
   · simp [initialized] at accepted
 
+
+/-- Successful initialization changes memory only within the quota's 72-byte data span.
+    The authority key must be disjoint from that span, as required by pubkeyCopy. -/
+theorem initializeQuota_success_writes_frame (quota authority : AccountView)
+    (budget perRequest : UInt64) (state result : SvmState)
+    (quotaFits : (AccountView.dataPtr quota).toNat + 72 ≤ 2 ^ 64)
+    (keyFits : (AccountView.keyPtr authority).toNat + 32 ≤ 2 ^ 64)
+    (keyDisjoint : spansDisjoint (AccountView.dataPtr quota) 72 (AccountView.keyPtr authority) 32)
+    (accepted : initializeQuota quota authority budget perRequest state = .ok () result) :
+    memEqOutside state.mem result.mem (inSpan (AccountView.dataPtr quota) 72) := by
+  let base := AccountView.dataPtr quota
+  let key := AccountView.keyPtr authority
+  change base.toNat + 72 ≤ 2 ^ 64 at quotaFits
+  have authorityPos : (base + authorityOffset).toNat = base.toNat + 8 :=
+    u64_add_toNat_noWrap (by change base.toNat + 8 < 2 ^ 64; omega)
+  have authorityFits : (base + authorityOffset).toNat + 32 ≤ 2 ^ 64 := by omega
+  have disjoint : spansDisjoint (base + authorityOffset) 32 key 32 := by
+    change base.toNat + 72 ≤ key.toNat ∨ key.toNat + 32 ≤ base.toNat at keyDisjoint
+    change (base + authorityOffset).toNat + 32 ≤ key.toNat ∨ key.toNat + 32 ≤ (base + authorityOffset).toNat
+    omega
+  let copied := writePubkey state (base + authorityOffset) (readPubkey state key)
+  have copyAuthority : pubkeyCopy (AccountView.dataPtr quota + authorityOffset)
+      (AccountView.keyPtr authority) state = .ok () copied :=
+    (pubkeyCopy_ok_iff _ _ _ _ disjoint authorityFits keyFits).mpr rfl
+  have step := initializeQuotaStep_frame quota authority budget perRequest state
+  rw [step] at accepted
+  dsimp only at accepted
+  rw [copyAuthority] at accepted
+  split at accepted
+  · contradiction
+  split at accepted
+  · contradiction
+  split at accepted
+  · rename_i valid
+    cases accepted
+    exact initializeQuota_writes_frame state base (readPubkey state key) budget perRequest quotaFits
+  · contradiction
+
 end Foundra.SpendQuota.B013Proof
