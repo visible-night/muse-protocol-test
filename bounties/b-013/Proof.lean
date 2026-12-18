@@ -120,4 +120,68 @@ theorem reserveQuota_writes_frame (s : SvmState) (base total following : UInt64)
       (inSpan base 72) :=
   writeU64_frame_chain s base 56 64 total following quotaFits (by decide) (by decide)
 
+
+/-- Expose the operational semantics of reserveQuota for the frame proof. -/
+private theorem reserveQuotaStep_frame (quota authority : AccountView) (sequence amount : UInt64)
+    (state : SvmState) :
+    let base := AccountView.dataPtr quota
+    reserveQuota quota authority sequence amount state =
+      if state.readU64 base ≠ 1 then .err Err.uninitializedAccount state
+      else if readPubkey state (base + authorityOffset) ≠ readPubkey state (AccountView.keyPtr authority)
+        then .err Err.incorrectProgramId state
+      else match reserve (state.readU64 (base + budgetOffset))
+          (state.readU64 (base + perRequestOffset)) (state.readU64 (base + reservedOffset))
+          (state.readU64 (base + sequenceOffset)) sequence amount state with
+        | .ok values next =>
+          .ok () ((next.writeU64 (base + reservedOffset) values.1).writeU64 (base + sequenceOffset) values.2)
+        | .err code next => .err code next := by
+  let keyPtr := quota + ABI.accDataOffset + authorityOffset
+  have keyCheck := (pubkeyEq_ok_iff keyPtr (AccountView.keyPtr authority)
+    (decide (readPubkey state keyPtr = readPubkey state (AccountView.keyPtr authority)))
+    state state).mpr ⟨rfl, rfl⟩
+  by_cases initialized : state.readU64 (quota + ABI.accDataOffset) = 1
+  · by_cases key : readPubkey state keyPtr = readPubkey state (AccountView.keyPtr authority)
+    · simp [reserveQuota, requireKeyEq, AccountView.readDataU64, AccountView.writeDataU64, rawLoadU64,
+        rawStoreU64, Bind.bind, SolanaM.bind, SolanaM.require, SolanaM.pure, ← UInt64.add_assoc,
+        AccountView.dataPtr, initialized,
+        show pubkeyEq (quota + ABI.accDataOffset + authorityOffset) authority.keyPtr state = _ from keyCheck,
+        key, show readPubkey state (quota + ABI.accDataOffset + authorityOffset) = _ from key]
+      let base := quota + ABI.accDataOffset
+      generalize reserve (state.readU64 (base + budgetOffset)) (state.readU64 (base + perRequestOffset))
+        (state.readU64 (base + reservedOffset)) (state.readU64 (base + sequenceOffset)) sequence amount state = outcome
+      cases outcome <;> rfl
+    · simp [reserveQuota, requireKeyEq, AccountView.readDataU64, rawLoadU64, Bind.bind,
+        SolanaM.bind, SolanaM.require, SolanaM.pure, SolanaM.fail, AccountView.dataPtr, initialized,
+        show pubkeyEq (quota + ABI.accDataOffset + authorityOffset) authority.keyPtr state = _ from keyCheck,
+        key, show readPubkey state (quota + ABI.accDataOffset + authorityOffset) ≠ _ from key]
+  · simp [reserveQuota, AccountView.readDataU64, rawLoadU64, Bind.bind, SolanaM.bind,
+      SolanaM.require, SolanaM.fail, AccountView.dataPtr, initialized]
+
+/-- Expose the operational semantics of initializeQuota for the frame proof. -/
+private theorem initializeQuotaStep_frame (quota authority : AccountView) (budget perRequest : UInt64)
+    (state : SvmState) :
+    let base := AccountView.dataPtr quota
+    initializeQuota quota authority budget perRequest state =
+      if state.readU8 (quota + ABI.accIsSignerOffset) = 0 then .err Err.missingRequiredSignature state
+      else if state.readU64 base ≠ 0 then .err Err.accountAlreadyInitialized state
+      else if perRequest != 0 && perRequest <= budget then
+        match pubkeyCopy (base + authorityOffset) (AccountView.keyPtr authority) state with
+        | .ok _ copied =>
+          let limits := (copied.writeU64 (base + budgetOffset) budget).writeU64 (base + perRequestOffset) perRequest
+          let counters := (limits.writeU64 (base + reservedOffset) 0).writeU64 (base + sequenceOffset) 1
+          .ok () (counters.writeU64 (base + 0) 1)
+        | .err code next => .err code next
+      else .err Err.invalidArgument state := by
+  simp only [initializeQuota, AccountView.requireSigner, AccountView.isSigner, AccountView.readDataU64,
+    AccountView.writeDataU64, AccountView.dataPtr, rawLoadU8, rawLoadU64, rawStoreU64, Bind.bind, Pure.pure,
+    SolanaM.bind, SolanaM.require, SolanaM.pure, UInt64.add_assoc, UInt64.add_zero]
+  by_cases unsigned : state.readU8 (quota + ABI.accIsSignerOffset) = 0
+  · simp [unsigned, SolanaM.fail]
+  by_cases fresh : state.readU64 (quota + ABI.accDataOffset) = 0
+  · by_cases valid : (perRequest != 0 && perRequest <= budget) = true
+    · simp [unsigned, fresh, valid, SolanaM.pure]
+      cases pubkeyCopy (quota + (ABI.accDataOffset + authorityOffset)) (AccountView.keyPtr authority) state <;> rfl
+    · simp [unsigned, fresh, valid, SolanaM.pure, SolanaM.fail]
+  · simp [unsigned, fresh, SolanaM.pure, SolanaM.fail]
+
 end Foundra.SpendQuota.B013Proof
