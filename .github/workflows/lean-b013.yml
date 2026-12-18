@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/lean-b013.yml
+      - bounties/b-013/Proof.lean
   workflow_dispatch:
 
 permissions:
@@ -15,6 +16,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Checkout proof harness
+        uses: actions/checkout@v4
+        with:
+          path: proof-harness
+
       - name: Checkout pinned bounty source
         uses: actions/checkout@v4
         with:
@@ -39,13 +45,15 @@ jobs:
         working-directory: spend_quota
         run: lake build
 
-      - name: Check proof file presence
-        working-directory: spend_quota
+      - name: Compile bounty proof
+        shell: bash
         run: |
-          if test -f bounties/b-013/Proof.lean; then
-            lake env lean bounties/b-013/Proof.lean
-          else
-            echo "::notice::Proof.lean is not present at the pinned upstream commit; only baseline build was validated."
+          proof="proof-harness/bounties/b-013/Proof.lean"
+          if test ! -f "$proof"; then
+            echo "::notice::Draft proof is not present yet; baseline build only."
+            exit 0
           fi
-
-# CI workflow revision: force an initial post-creation push event.
+          mkdir -p spend_quota/bounties/b-013
+          cp "$proof" spend_quota/bounties/b-013/Proof.lean
+          cd spend_quota
+          lake env lean bounties/b-013/Proof.lean
