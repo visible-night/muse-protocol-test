@@ -47,3 +47,5 @@ jobs:
           else
             echo "::notice::Proof.lean is not present at the pinned upstream commit; only baseline build was validated."
           fi
+
+# CI workflow revision: force an initial post-creation push event.
