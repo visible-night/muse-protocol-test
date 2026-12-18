@@ -193,7 +193,6 @@ theorem reserveQuota_success_writes_frame (quota authority : AccountView)
     (accepted : reserveQuota quota authority sequence amount state = .ok () result) :
     memEqOutside state.mem result.mem (inSpan (AccountView.dataPtr quota) 72) := by
   rw [reserveQuotaStep_frame] at accepted
-  dsimp only at accepted
   by_cases initialized : state.readU64 (AccountView.dataPtr quota) = 1
   · simp only [initialized, ↓reduceIte] at accepted
     by_cases key : readPubkey state (AccountView.dataPtr quota + authorityOffset) =
