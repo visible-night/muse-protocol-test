@@ -80,4 +80,44 @@ theorem writePubkey_then_writeU64_frame (s : SvmState) (base off keyOff : UInt64
     (writeU64_frame_inside_quota (writePubkey s (base + off) key)
       base keyOff value quotaFits valueFieldFits)
 
+
+/-- Complete successful initialization write sequence is confined to quota data. -/
+theorem initializeQuota_writes_frame (s : SvmState) (base : UInt64)
+    (key : Pubkey) (budget cap : UInt64)
+    (quotaFits : base.toNat + 72 ≤ 2 ^ 64) :
+    memEqOutside s.mem
+      ((((((writePubkey s (base + 8) key).writeU64 (base + 40) budget)
+          .writeU64 (base + 48) cap).writeU64 (base + 56) 0)
+          .writeU64 (base + 64) 1).writeU64 (base + 0) 1).mem
+      (inSpan base 72) := by
+  apply memEqOutside_trans
+    (writePubkey_frame_inside_quota s base 8 key quotaFits (by decide))
+  apply memEqOutside_trans
+    (writeU64_frame_inside_quota (writePubkey s (base + 8) key)
+      base 40 budget quotaFits (by decide))
+  apply memEqOutside_trans
+    (writeU64_frame_inside_quota ((writePubkey s (base + 8) key).writeU64 (base + 40) budget)
+      base 48 cap quotaFits (by decide))
+  apply memEqOutside_trans
+    (writeU64_frame_inside_quota
+      ((writePubkey s (base + 8) key).writeU64 (base + 40) budget |>.writeU64 (base + 48) cap)
+      base 56 0 quotaFits (by decide))
+  apply memEqOutside_trans
+    (writeU64_frame_inside_quota
+      (((writePubkey s (base + 8) key).writeU64 (base + 40) budget)
+        .writeU64 (base + 48) cap |>.writeU64 (base + 56) 0)
+      base 64 1 quotaFits (by decide))
+  exact writeU64_frame_inside_quota
+    ((((writePubkey s (base + 8) key).writeU64 (base + 40) budget)
+      .writeU64 (base + 48) cap).writeU64 (base + 56) 0)
+    base 64 1 quotaFits (by decide)
+
+/-- Complete successful reservation write sequence is confined to quota data. -/
+theorem reserveQuota_writes_frame (s : SvmState) (base total following : UInt64)
+    (quotaFits : base.toNat + 72 ≤ 2 ^ 64) :
+    memEqOutside s.mem
+      ((s.writeU64 (base + 56) total).writeU64 (base + 64) following).mem
+      (inSpan base 72) :=
+  writeU64_frame_chain s base 56 64 total following quotaFits (by decide) (by decide)
+
 end Foundra.SpendQuota.B013Proof
