@@ -184,4 +184,40 @@ private theorem initializeQuotaStep_frame (quota authority : AccountView) (budge
     · simp [unsigned, fresh, valid, SolanaM.pure, SolanaM.fail]
   · simp [unsigned, fresh, SolanaM.pure, SolanaM.fail]
 
+
+/-- A successful reserve computation itself is read-only; the wrapper's two stores
+    are therefore the only memory changes made by reserveQuota. -/
+theorem reserveQuota_success_writes_frame (quota authority : AccountView)
+    (sequence amount : UInt64) (state result : SvmState)
+    (fits : (AccountView.dataPtr quota).toNat + 72 ≤ 2 ^ 64)
+    (accepted : reserveQuota quota authority sequence amount state = .ok () result) :
+    memEqOutside state.mem result.mem (inSpan (AccountView.dataPtr quota) 72) := by
+  rw [reserveQuotaStep_frame] at accepted
+  dsimp only at accepted
+  by_cases initialized : state.readU64 (AccountView.dataPtr quota) = 1
+  · simp only [initialized, ↓reduceIte] at accepted
+    by_cases key : readPubkey state (AccountView.dataPtr quota + authorityOffset) =
+        readPubkey state (AccountView.keyPtr authority)
+    · simp only [key, ↓reduceIte] at accepted
+      generalize reserve (state.readU64 (AccountView.dataPtr quota + budgetOffset))
+        (state.readU64 (AccountView.dataPtr quota + perRequestOffset))
+        (state.readU64 (AccountView.dataPtr quota + reservedOffset))
+        (state.readU64 (AccountView.dataPtr quota + sequenceOffset)) sequence amount state = outcome at accepted
+      cases outcome with
+      | err code next => simp at accepted
+      | ok values next =>
+        obtain ⟨total, following⟩ := values
+        simp only at accepted
+        have hsuccess := successfulReservation
+          (state.readU64 (AccountView.dataPtr quota + budgetOffset))
+          (state.readU64 (AccountView.dataPtr quota + perRequestOffset))
+          (state.readU64 (AccountView.dataPtr quota + reservedOffset))
+          (state.readU64 (AccountView.dataPtr quota + sequenceOffset))
+          sequence amount total following state next accepted
+        rcases hsuccess with ⟨_, _, _, _, _, _, _, rfl⟩
+        cases accepted
+        exact reserveQuota_writes_frame state (AccountView.dataPtr quota) total following fits
+    · simp [key] at accepted
+  · simp [initialized] at accepted
+
 end Foundra.SpendQuota.B013Proof
