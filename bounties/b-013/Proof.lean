@@ -52,4 +52,32 @@ theorem writePubkey_frame_inside_quota (s : SvmState) (base off : UInt64) (key :
     exact outside (inSpan_sub_offset offNoWrap (by simpa using fieldFits) inside)
   exact (mem_writePubkey_outside_span s (base + off) addr key writeFits outsideField).symm
 
+
+/-- Sequential quota-field stores compose: every byte outside the quota remains unchanged. -/
+theorem writeU64_frame_chain (s : SvmState) (base off₁ off₂ value₁ value₂ : UInt64)
+    (quotaFits : base.toNat + 72 ≤ 2 ^ 64)
+    (field₁Fits : off₁.toNat + 8 ≤ 72)
+    (field₂Fits : off₂.toNat + 8 ≤ 72) :
+    memEqOutside s.mem
+      ((s.writeU64 (base + off₁) value₁).writeU64 (base + off₂) value₂).mem
+      (inSpan base 72) := by
+  exact memEqOutside_trans
+    (writeU64_frame_inside_quota s base off₁ value₁ quotaFits field₁Fits)
+    (writeU64_frame_inside_quota (s.writeU64 (base + off₁) value₁)
+      base off₂ value₂ quotaFits field₂Fits)
+
+/-- A public-key copy followed by a quota-field store also preserves the outer frame. -/
+theorem writePubkey_then_writeU64_frame (s : SvmState) (base off keyOff : UInt64)
+    (key : Pubkey) (value : UInt64)
+    (quotaFits : base.toNat + 72 ≤ 2 ^ 64)
+    (keyFieldFits : off.toNat + 32 ≤ 72)
+    (valueFieldFits : keyOff.toNat + 8 ≤ 72) :
+    memEqOutside s.mem
+      ((writePubkey s (base + off) key).writeU64 (base + keyOff) value).mem
+      (inSpan base 72) := by
+  exact memEqOutside_trans
+    (writePubkey_frame_inside_quota s base off key quotaFits keyFieldFits)
+    (writeU64_frame_inside_quota (writePubkey s (base + off) key)
+      base keyOff value quotaFits valueFieldFits)
+
 end Foundra.SpendQuota.B013Proof
