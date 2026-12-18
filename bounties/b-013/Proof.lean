@@ -87,9 +87,12 @@ theorem initializeQuota_writes_frame (s : SvmState) (base : UInt64)
     (key : Pubkey) (budget cap : UInt64)
     (quotaFits : base.toNat + 72 ≤ 2 ^ 64) :
     memEqOutside s.mem
-      ((((((writePubkey s (base + 8) key).writeU64 (base + 40) budget)
-          .writeU64 (base + 48) cap).writeU64 (base + 56) 0)
-          .writeU64 (base + 64) 1).writeU64 (base + 0) 1).mem
+      (let s₁ := writePubkey s (base + 8) key
+       let s₂ := s₁.writeU64 (base + 40) budget
+       let s₃ := s₂.writeU64 (base + 48) cap
+       let s₄ := s₃.writeU64 (base + 56) 0
+       let s₅ := s₄.writeU64 (base + 64) 1
+       (s₅.writeU64 (base + 0) 1).mem)
       (inSpan base 72) := by
   let s₁ := writePubkey s (base + 8) key
   let s₂ := s₁.writeU64 (base + 40) budget
