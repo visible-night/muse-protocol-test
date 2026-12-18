@@ -194,26 +194,24 @@ theorem reserveQuota_success_writes_frame (quota authority : AccountView)
     memEqOutside state.mem result.mem (inSpan (AccountView.dataPtr quota) 72) := by
   rw [reserveQuotaStep_frame] at accepted
   by_cases initialized : state.readU64 (AccountView.dataPtr quota) = 1
-  · simp only [initialized, ↓reduceIte] at accepted
+  · simp [initialized] at accepted
     by_cases key : readPubkey state (AccountView.dataPtr quota + authorityOffset) =
         readPubkey state (AccountView.keyPtr authority)
-    · simp only [key, ↓reduceIte] at accepted
-      generalize reserve (state.readU64 (AccountView.dataPtr quota + budgetOffset))
-        (state.readU64 (AccountView.dataPtr quota + perRequestOffset))
-        (state.readU64 (AccountView.dataPtr quota + reservedOffset))
-        (state.readU64 (AccountView.dataPtr quota + sequenceOffset)) sequence amount state = outcome at accepted
+    · simp [key] at accepted
+      let budget := state.readU64 (AccountView.dataPtr quota + budgetOffset)
+      let cap := state.readU64 (AccountView.dataPtr quota + perRequestOffset)
+      let reserved := state.readU64 (AccountView.dataPtr quota + reservedOffset)
+      let expected := state.readU64 (AccountView.dataPtr quota + sequenceOffset)
+      generalize hreserve : reserve budget cap reserved expected sequence amount state = outcome at accepted
       cases outcome with
       | err code next => simp at accepted
       | ok values next =>
         obtain ⟨total, following⟩ := values
+        have hsuccess := successfulReservation budget cap reserved expected sequence amount
+          total following state next hreserve
+        rcases hsuccess with ⟨_, _, _, _, _, _, _, hnext⟩
+        subst next
         simp only at accepted
-        have hsuccess := successfulReservation
-          (state.readU64 (AccountView.dataPtr quota + budgetOffset))
-          (state.readU64 (AccountView.dataPtr quota + perRequestOffset))
-          (state.readU64 (AccountView.dataPtr quota + reservedOffset))
-          (state.readU64 (AccountView.dataPtr quota + sequenceOffset))
-          sequence amount total following state next accepted
-        rcases hsuccess with ⟨_, _, _, _, _, _, _, rfl⟩
         cases accepted
         exact reserveQuota_writes_frame state (AccountView.dataPtr quota) total following fits
     · simp [key] at accepted
