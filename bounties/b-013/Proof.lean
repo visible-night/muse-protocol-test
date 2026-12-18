@@ -81,6 +81,7 @@ theorem writePubkey_then_writeU64_frame (s : SvmState) (base off keyOff : UInt64
       base keyOff value quotaFits valueFieldFits)
 
 
+
 /-- Complete successful initialization write sequence is confined to quota data. -/
 theorem initializeQuota_writes_frame (s : SvmState) (base : UInt64)
     (key : Pubkey) (budget cap : UInt64)
@@ -90,27 +91,23 @@ theorem initializeQuota_writes_frame (s : SvmState) (base : UInt64)
           .writeU64 (base + 48) cap).writeU64 (base + 56) 0)
           .writeU64 (base + 64) 1).writeU64 (base + 0) 1).mem
       (inSpan base 72) := by
-  apply memEqOutside_trans
-    (writePubkey_frame_inside_quota s base 8 key quotaFits (by decide))
-  apply memEqOutside_trans
-    (writeU64_frame_inside_quota (writePubkey s (base + 8) key)
-      base 40 budget quotaFits (by decide))
-  apply memEqOutside_trans
-    (writeU64_frame_inside_quota ((writePubkey s (base + 8) key).writeU64 (base + 40) budget)
-      base 48 cap quotaFits (by decide))
-  apply memEqOutside_trans
-    (writeU64_frame_inside_quota
-      ((writePubkey s (base + 8) key).writeU64 (base + 40) budget |>.writeU64 (base + 48) cap)
-      base 56 0 quotaFits (by decide))
-  apply memEqOutside_trans
-    (writeU64_frame_inside_quota
-      (((writePubkey s (base + 8) key).writeU64 (base + 40) budget)
-        .writeU64 (base + 48) cap |>.writeU64 (base + 56) 0)
-      base 64 1 quotaFits (by decide))
-  exact writeU64_frame_inside_quota
-    ((((writePubkey s (base + 8) key).writeU64 (base + 40) budget)
-      .writeU64 (base + 48) cap).writeU64 (base + 56) 0)
-    base 64 1 quotaFits (by decide)
+  let s₁ := writePubkey s (base + 8) key
+  let s₂ := s₁.writeU64 (base + 40) budget
+  let s₃ := s₂.writeU64 (base + 48) cap
+  let s₄ := s₃.writeU64 (base + 56) 0
+  let s₅ := s₄.writeU64 (base + 64) 1
+  change memEqOutside s.mem (s₅.writeU64 (base + 0) 1).mem (inSpan base 72)
+  have h₁ := writePubkey_frame_inside_quota s base 8 key quotaFits (by decide)
+  have h₂ := writeU64_frame_inside_quota s₁ base 40 budget quotaFits (by decide)
+  have h₃ := writeU64_frame_inside_quota s₂ base 48 cap quotaFits (by decide)
+  have h₄ := writeU64_frame_inside_quota s₃ base 56 0 quotaFits (by decide)
+  have h₅ := writeU64_frame_inside_quota s₄ base 64 1 quotaFits (by decide)
+  have h₆ := writeU64_frame_inside_quota s₅ base 0 1 quotaFits (by decide)
+  exact memEqOutside_trans h₁
+    (memEqOutside_trans h₂
+      (memEqOutside_trans h₃
+        (memEqOutside_trans h₄
+          (memEqOutside_trans h₅ h₆))))
 
 /-- Complete successful reservation write sequence is confined to quota data. -/
 theorem reserveQuota_writes_frame (s : SvmState) (base total following : UInt64)
