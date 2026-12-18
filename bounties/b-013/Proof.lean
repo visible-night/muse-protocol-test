@@ -20,4 +20,40 @@ theorem parse2_preserves (input : Ptr) (s s' : SvmState)
       exact ⟨Input.skipAccounts_preserves_state _ _ _ _ _ hsk, hn⟩
   · simp [hn, SolanaM.fail] at h
 
+
+/-- A single U64 store whose complete eight-byte footprint is inside the quota
+    preserves every memory byte outside the quota's 72-byte data region. -/
+theorem writeU64_frame_inside_quota (s : SvmState) (base off value : UInt64)
+    (quotaFits : base.toNat + 72 ≤ 2 ^ 64)
+    (fieldFits : off.toNat + 8 ≤ 72) :
+    memEqOutside s.mem (s.writeU64 (base + off) value).mem (inSpan base 72) := by
+  intro addr outside
+  have offNoWrap : base.toNat + off.toNat < 2 ^ 64 := by omega
+  have addrEq : (base + off).toNat = base.toNat + off.toNat :=
+    u64_add_toNat_noWrap offNoWrap
+  have writeFits : (base + off).toNat + 8 ≤ 2 ^ 64 := by rw [addrEq]; omega
+  have outsideField : ¬ inSpan (base + off) 8 addr := by
+    intro inside
+    unfold inSpan at inside outside
+    rw [addrEq] at inside
+    omega
+  exact (mem_writeU64_outside_span s (base + off) addr value writeFits outsideField).symm
+
+/-- A public-key copy wholly contained in quota data preserves all bytes outside it. -/
+theorem writePubkey_frame_inside_quota (s : SvmState) (base off : UInt64) (key : Pubkey)
+    (quotaFits : base.toNat + 72 ≤ 2 ^ 64)
+    (fieldFits : off.toNat + 32 ≤ 72) :
+    memEqOutside s.mem (writePubkey s (base + off) key).mem (inSpan base 72) := by
+  intro addr outside
+  have offNoWrap : base.toNat + off.toNat < 2 ^ 64 := by omega
+  have addrEq : (base + off).toNat = base.toNat + off.toNat :=
+    u64_add_toNat_noWrap offNoWrap
+  have writeFits : (base + off).toNat + 32 ≤ 2 ^ 64 := by rw [addrEq]; omega
+  have outsideField : ¬ inSpan (base + off) 32 addr := by
+    intro inside
+    unfold inSpan at inside outside
+    rw [addrEq] at inside
+    omega
+  exact (mem_writePubkey_outside_span s (base + off) addr key writeFits outsideField).symm
+
 end Foundra.SpendQuota.B013Proof
